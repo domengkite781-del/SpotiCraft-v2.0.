@@ -1,0 +1,34 @@
+
+name: Transfer SpotiCraft source asset
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/transfer-spotinecraft-asset.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-release-asset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download existing 20-track OGG archive
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/OGG.S.zip" \
+            --output OGG.S.zip
+          test -s OGG.S.zip
+          ls -lh OGG.S.zip
+
+      - name: Upload as temporary workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: spotinecraft-ogg-source
+          path: OGG.S.zip
+          if-no-files-found: error
+          retention-days: 1
+          
