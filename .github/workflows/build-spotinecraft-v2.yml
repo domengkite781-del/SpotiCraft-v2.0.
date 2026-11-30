@@ -1,0 +1,95 @@
+
+name: SpotiCraft v2.0 Build Inspection
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build-spotinecraft-v2.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source archives
+        run: |
+          curl -fL --retry 3 \
+            "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/OGG.S.zip" \
+            -o OGG.S.zip
+          curl -fL --retry 3 \
+            "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/Desse-UI-v1.3.96.mcpack.zip" \
+            -o Desse-UI-v1.3.96.mcpack.zip
+
+      - name: Inspect source archives
+        run: |
+          python - <<'PY'
+          import zipfile, json, io, pathlib
+
+          report = []
+
+          for filename in [
+              "OGG.S.zip",
+              "Desse-UI-v1.3.96.mcpack.zip"
+          ]:
+              z = zipfile.ZipFile(filename)
+              names = z.namelist()
+              report.append(f"\n## {filename}")
+              report.append(f"Files: {len(names)}")
+
+              if "OGG" in filename:
+                  tracks = [
+                      n for n in names
+                      if n.lower().endswith(".ogg")
+                  ]
+                  report.append(f"OGG tracks: {len(tracks)}")
+                  report.extend(tracks)
+
+              for name in names:
+                  if name.lower().endswith(".mcpack"):
+                      try:
+                          pack = zipfile.ZipFile(
+                              io.BytesIO(z.read(name))
+                          )
+                          report.append(f"\nPack: {name}")
+                          for path in pack.namelist():
+                              if path.lower().endswith(".json"):
+                                  try:
+                                      obj = json.loads(
+                                          pack.read(path).decode("utf-8-sig")
+                                      )
+                                      if any(k in path.lower() for k in [
+                                          "sound_definitions",
+                                          "music_player",
+                                          "notices_box"
+                                      ]):
+                                          report.append(
+                                              f"{path}: {type(obj).__name__}"
+                                          )
+                                          if isinstance(obj, dict):
+                                              report.append(
+                                                  str(list(obj.keys())[:30])
+                                              )
+                                          elif isinstance(obj, list) and obj:
+                                              report.append(
+                                                  str(obj[0])
+                                              )
+                                  except Exception as e:
+                                      report.append(f"{path}: {e}")
+                      except Exception as e:
+                          report.append(str(e))
+
+          pathlib.Path("inspection-report.txt").write_text(
+              "\n".join(report), encoding="utf-8"
+          )
+          print("\n".join(report))
+          PY
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: spotinecraft-inspection-report
+          path: inspection-report.txt
+          retention-days: 3
