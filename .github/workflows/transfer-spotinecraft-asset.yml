@@ -1,5 +1,5 @@
 
-name: Transfer SpotiCraft source asset
+name: Transfer SpotiCraft source files
 
 on:
   push:
@@ -7,28 +7,31 @@ on:
       - main
     paths:
       - .github/workflows/transfer-spotinecraft-asset.yml
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  package-release-asset:
+  transfer:
     runs-on: ubuntu-latest
     steps:
-      - name: Download existing 20-track OGG archive
+      - name: Download source archives
         run: |
-          curl --fail --location --retry 3 --retry-delay 2 \
+          curl -fL --retry 3 \
             "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/OGG.S.zip" \
-            --output OGG.S.zip
-          test -s OGG.S.zip
-          ls -lh OGG.S.zip
+            -o OGG.S.zip
 
-      - name: Upload as temporary workflow artifact
+          curl -fL --retry 3 \
+            "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/Desse-UI-v1.3.96.mcpack.zip" \
+            -o Desse-UI-v1.3.96.mcpack.zip
+
+      - name: Upload source archives
         uses: actions/upload-artifact@v4
         with:
-          name: spotinecraft-ogg-source
-          path: OGG.S.zip
+          name: spotinecraft-complete-source
+          path: |
+            OGG.S.zip
+            Desse-UI-v1.3.96.mcpack.zip
           if-no-files-found: error
           retention-days: 1
           
