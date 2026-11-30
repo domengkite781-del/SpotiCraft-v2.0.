@@ -1,5 +1,5 @@
 
-name: SpotiCraft Focused Inspection
+name: SpotiCraft Notice Inspection
 
 on:
   workflow_dispatch:
@@ -16,63 +16,82 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Download source archives
+      - name: Download sources
         run: |
-          curl -fL "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/OGG.S.zip" -o OGG.S.zip
+          curl -fL "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/OGG.S.zip" -o OGG.zip
           curl -fL "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/Desse-UI-v1.3.96.mcpack.zip" -o Desse.zip
 
-      - name: Inspect pack safely
+      - name: Inspect notice and sound formats
         run: |
           python - <<'PY'
           import zipfile, json, pathlib
 
           report = []
 
-          def add(title, data):
+          def add(title, value):
               report.append("\n--- " + title + " ---")
-              report.append(json.dumps(data, ensure_ascii=False, indent=2) if isinstance(data, (dict, list)) else str(data))
+              report.append(str(value))
 
-          with zipfile.ZipFile("OGG.S.zip") as z:
-              oggs = [n for n in z.namelist() if n.lower().endswith(".ogg")]
-              add("OGG FILES", {"count": len(oggs), "files": oggs})
+          with zipfile.ZipFile("OGG.zip") as z:
+              files = [n for n in z.namelist() if n.lower().endswith(".ogg")]
+              add("OGG COUNT", len(files))
+              add("OGG FILES", "\n".join(files))
 
           with zipfile.ZipFile("Desse.zip") as z:
               names = z.namelist()
-              json_files = [n for n in names if n.lower().endswith(".json")]
 
-              add("PACK FILE COUNT", len(names))
+              add("NOTICE-RELATED FILES", "\n".join(
+                  n for n in names if "notice" in n.lower()
+              ) or "None found")
 
-              for path in json_files:
-                  filename = path.rsplit("/", 1)[-1].lower()
+              for path in names:
+                  if path.lower().endswith("notices_box.json"):
+                      raw = z.read(path)
+                      add("NOTICE FILE PATH", path)
+                      add("NOTICE FILE SIZE", len(raw))
+                      add("NOTICE RAW CONTENT PREVIEW",
+                          repr(raw[:5000]))
 
-                  if filename not in (
-                      "manifest.json",
-                      "music_player_list.json",
-                      "sound_definitions.json"
-                  ) and "notice" not in filename:
-                      continue
-
-                  try:
+              for path in names:
+                  if path.lower().endswith("sound_definitions.json"):
                       raw = z.read(path).decode("utf-8-sig").strip()
-                      data = json.loads(raw) if raw else None
-                      if filename == "music_player_list.json":
-                          data = data.get("music_player_list", {}).get("controls", []) if isinstance(data, dict) else data
-                      if filename == "sound_definitions.json" and isinstance(data, dict):
-                          data = list(data.keys())
-                      add(path, data)
-                  except Exception as error:
-                      add("READ ERROR: " + path, str(error))
+                      data = json.loads(raw)
+                      add("SOUND DEFINITION FILE", path)
 
-          pathlib.Path("focused-inspection-report.txt").write_text(
+                      if isinstance(data, dict):
+                          examples = {}
+                          for key in list(data.keys())[:8]:
+                              examples[key] = data[key]
+
+                          for key in [
+                              "record.play.13",
+                              "record.play.cat",
+                              "deesse.notices.open"
+                          ]:
+                              if key in data:
+                                  examples[key] = data[key]
+
+                          add("SOUND DEFINITION EXAMPLES",
+                              json.dumps(examples, ensure_ascii=False, indent=2))
+
+              for path in names:
+                  if path.lower().endswith("music_player_list.json"):
+                      data = json.loads(
+                          z.read(path).decode("utf-8-sig")
+                      )
+                      add("MUSIC PLAYER CONFIGURATION",
+                          json.dumps(data, ensure_ascii=False, indent=2))
+
+          pathlib.Path("notice-inspection-report.txt").write_text(
               "\n".join(report), encoding="utf-8"
           )
-          print("Inspection report created.")
+          print("Inspection completed.")
           PY
 
-      - name: Upload report
+      - name: Upload inspection report
         uses: actions/upload-artifact@v4
         with:
-          name: spotinecraft-focused-inspection
-          path: focused-inspection-report.txt
+          name: spotinecraft-notice-inspection
+          path: notice-inspection-report.txt
           retention-days: 3
           
