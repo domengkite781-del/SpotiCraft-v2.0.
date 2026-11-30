@@ -1,4 +1,24 @@
 
+name: SpotiCraft v2.0 Build Inspection
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download source archives
+        run: |
+          curl -fL --retry 3 "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/OGG.S.zip" -o OGG.S.zip
+          curl -fL --retry 3 "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/Desse-UI-v1.3.96.mcpack.zip" -o Desse-UI-v1.3.96.mcpack.zip
+
       - name: Inspect Déesse UI structure
         run: |
           python - <<'PY'
@@ -51,4 +71,11 @@
           )
           print("\n".join(report))
           PY
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: spotinecraft-inspection-report
+          path: inspection-report.txt
+          retention-days: 3
           
