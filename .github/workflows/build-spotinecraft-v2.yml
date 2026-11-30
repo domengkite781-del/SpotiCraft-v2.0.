@@ -1,95 +1,54 @@
 
-name: SpotiCraft v2.0 Build Inspection
-
-on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/build-spotinecraft-v2.yml
-
-permissions:
-  contents: read
-
-jobs:
-  inspect:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download source archives
-        run: |
-          curl -fL --retry 3 \
-            "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/OGG.S.zip" \
-            -o OGG.S.zip
-          curl -fL --retry 3 \
-            "https://github.com/domengkite781-del/SpotiCraft-v2.0./releases/download/2.0/Desse-UI-v1.3.96.mcpack.zip" \
-            -o Desse-UI-v1.3.96.mcpack.zip
-
-      - name: Inspect source archives
+      - name: Inspect Déesse UI structure
         run: |
           python - <<'PY'
-          import zipfile, json, io, pathlib
+          import zipfile, json, pathlib
 
+          archive = "Desse-UI-v1.3.96.mcpack.zip"
           report = []
 
-          for filename in [
-              "OGG.S.zip",
-              "Desse-UI-v1.3.96.mcpack.zip"
-          ]:
-              z = zipfile.ZipFile(filename)
+          with zipfile.ZipFile(archive) as z:
               names = z.namelist()
-              report.append(f"\n## {filename}")
-              report.append(f"Files: {len(names)}")
+              report.append(f"Total files: {len(names)}")
 
-              if "OGG" in filename:
-                  tracks = [
+              targets = [
+                  "manifest.json",
+                  "sounds/sound_definitions.json",
+                  "ui/déesse_config/music_player_list.json",
+                  "ui/déesse_ui/modules/music_player.json",
+                  "ui/déesse_ui/notices_box.json"
+              ]
+
+              for target in targets:
+                  matches = [
                       n for n in names
-                      if n.lower().endswith(".ogg")
+                      if n.lower().endswith(target.lower())
                   ]
-                  report.append(f"OGG tracks: {len(tracks)}")
-                  report.extend(tracks)
 
-              for name in names:
-                  if name.lower().endswith(".mcpack"):
+                  for path in matches:
+                      report.append(f"\n--- {path} ---")
                       try:
-                          pack = zipfile.ZipFile(
-                              io.BytesIO(z.read(name))
+                          data = json.loads(
+                              z.read(path).decode("utf-8-sig")
                           )
-                          report.append(f"\nPack: {name}")
-                          for path in pack.namelist():
-                              if path.lower().endswith(".json"):
-                                  try:
-                                      obj = json.loads(
-                                          pack.read(path).decode("utf-8-sig")
-                                      )
-                                      if any(k in path.lower() for k in [
-                                          "sound_definitions",
-                                          "music_player",
-                                          "notices_box"
-                                      ]):
-                                          report.append(
-                                              f"{path}: {type(obj).__name__}"
-                                          )
-                                          if isinstance(obj, dict):
-                                              report.append(
-                                                  str(list(obj.keys())[:30])
-                                              )
-                                          elif isinstance(obj, list) and obj:
-                                              report.append(
-                                                  str(obj[0])
-                                              )
-                                  except Exception as e:
-                                      report.append(f"{path}: {e}")
+                          report.append(json.dumps(
+                              data, ensure_ascii=False, indent=2
+                          )[:12000])
                       except Exception as e:
-                          report.append(str(e))
+                          report.append(f"Could not parse: {e}")
+
+              report.append("\n--- Possible music and notice files ---")
+              for path in names:
+                  low = path.lower()
+                  if low.endswith(".json") and any(
+                      word in low for word in
+                      ["music_player", "notice", "sound_definition"]
+                  ):
+                      report.append(path)
 
           pathlib.Path("inspection-report.txt").write_text(
               "\n".join(report), encoding="utf-8"
           )
           print("\n".join(report))
           PY
-
-      - name: Upload inspection report
-        uses: actions/upload-artifact@v4
-        with:
-          name: spotinecraft-inspection-report
-          path: inspection-report.txt
-          retention-days: 3
+          
